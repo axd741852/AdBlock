@@ -65,6 +65,15 @@ public class Entitlements {
         p(ctx).edit().putBoolean(youtube ? K_YOUTUBE : K_WEB, true).apply();
     }
 
+    /** 這筆 TXID 是否已經用過（避免同一筆付款解鎖多次）。 */
+    public static boolean isTxUsed(Context ctx, String txid) {
+        return p(ctx).contains("tx_" + txid);
+    }
+
+    public static void markTxUsed(Context ctx, String txid, String product) {
+        p(ctx).edit().putString("tx_" + txid, product).apply();
+    }
+
     /** 測試用：重設 20 天試用期。 */
     public static void resetTrial(Context ctx) {
         p(ctx).edit().putLong(K_START, System.currentTimeMillis()).apply();

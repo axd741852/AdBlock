@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
         });
         planCard.addView(planText);
 
-        Button unlockBtn = makeButton("解鎖方案（YouTube US$2.50／網站 US$1.50）", true);
+        Button unlockBtn = makeButton("解鎖方案（YouTube 2.5 USDT／網站 1.5 USDT）", true);
         unlockBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Paywall.show(MainActivity.this, new Runnable() {

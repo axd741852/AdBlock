@@ -2,25 +2,25 @@ package com.dsh.adblock;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.widget.EditText;
 import android.widget.Toast;
 
 /**
- * 收費方案 UI：YouTube 一次買斷 US$2.50；網站廣告封鎖試用 20 天後一次買斷 US$1.50。
- *
- * 目前 TEST_MODE = true：按確認直接解鎖（本機），不會真的收費。
- * 上架前把 TEST_MODE 改成 false，並在 confirmPurchase() 裡改接 Google Play Billing
- * （商品 ID：PRODUCT_YOUTUBE / PRODUCT_WEB，皆為 INAPP 一次性商品）。
+ * 收費方案 UI：USDT（TRC20）轉帳後輸入 TXID 驗證。
+ * 網站廣告封鎖：試用 20 天後 1.5 USDT 一次買斷。
+ * YouTube 廣告封鎖：2.5 USDT 一次買斷。
  */
 public class Paywall {
 
     public static final String PRODUCT_YOUTUBE = "youtube_unlock";
     public static final String PRODUCT_WEB = "web_unlock";
-    public static final String PRICE_YOUTUBE = "US$2.50";
-    public static final String PRICE_WEB = "US$1.50";
-
-    /** 測試模式：不經過 Google Play，直接本機解鎖。上架前改為 false。 */
-    public static final boolean TEST_MODE = true;
 
     public static String webStatus(Activity a) {
         if (Entitlements.isWebUnlocked(a)) return "已解鎖（無限用）";
@@ -33,28 +33,26 @@ public class Paywall {
     }
 
     public static void show(final Activity activity, final Runnable onChanged) {
-        String msg = "網站廣告封鎖（" + PRICE_WEB + "，一次買斷）\n"
+        String msg = "網站廣告封鎖（1.5 USDT，一次買斷）\n"
                 + "　狀態：" + webStatus(activity) + "\n\n"
-                + "YouTube 廣告封鎖（" + PRICE_YOUTUBE + "，一次買斷）\n"
+                + "YouTube 廣告封鎖（2.5 USDT，一次買斷）\n"
                 + "　狀態：" + youtubeStatus(activity) + "\n\n"
-                + (TEST_MODE
-                ? "目前是測試模式：按購買會直接解鎖，不會收費。\n正式上架後改由 Google Play 結帳（商品：web_unlock、youtube_unlock）。"
-                : "購買會透過 Google Play 結帳。");
-        AlertDialog.Builder b = new AlertDialog.Builder(activity)
+                + "付款方式：USDT（TRC20 網路），付款後輸入交易 TXID 驗證。";
+        new AlertDialog.Builder(activity)
                 .setTitle("解鎖方案")
                 .setMessage(msg)
-                .setPositiveButton("YouTube " + PRICE_YOUTUBE, new DialogInterface.OnClickListener() {
+                .setPositiveButton("YouTube 2.5 USDT", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         buy(activity, true, onChanged);
                     }
                 })
-                .setNeutralButton("網站 " + PRICE_WEB, new DialogInterface.OnClickListener() {
+                .setNeutralButton("網站 1.5 USDT", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         buy(activity, false, onChanged);
                     }
                 })
-                .setNegativeButton("關閉", null);
-        b.show();
+                .setNegativeButton("關閉", null)
+                .show();
     }
 
     private static void buy(final Activity activity, final boolean youtube, final Runnable onChanged) {
@@ -66,25 +64,107 @@ public class Paywall {
             Toast.makeText(activity, "網站廣告封鎖已經解鎖", Toast.LENGTH_SHORT).show();
             return;
         }
-        final String name = youtube ? "YouTube 廣告封鎖" : "網站廣告封鎖";
-        final String price = youtube ? PRICE_YOUTUBE : PRICE_WEB;
-        if (!TEST_MODE) {
-            // TODO 上架前：這裡改成 billingClient.launchBillingFlow(...)，
-            // 商品 ID 用 PRODUCT_YOUTUBE / PRODUCT_WEB，並在 purchasesUpdated 回呼確認。
-            Toast.makeText(activity, "Google Play 結帳尚未接入", Toast.LENGTH_SHORT).show();
-            return;
-        }
+        showPayment(activity, youtube, onChanged);
+    }
+
+    private static void showPayment(final Activity activity, final boolean youtube, final Runnable onChanged) {
+        final String product = youtube ? "YouTube 廣告封鎖" : "網站廣告封鎖";
+        final String price = youtube ? UsdtVerifier.PRICE_YOUTUBE_TEXT : UsdtVerifier.PRICE_WEB_TEXT;
+        String msg = "方案：" + product + "\n"
+                + "金額：" + price + " USDT（一次買斷）\n\n"
+                + "收款地址（TRC20）：\n" + UsdtVerifier.RECEIVE_ADDRESS + "\n\n"
+                + "步驟：\n"
+                + "1. 用支援 Tron 的錢包（如 TronLink）轉 USDT，網路選 TRC20。\n"
+                + "2. 金額不可少於 " + price + " USDT。\n"
+                + "3. 完成後按「我已付款」，貼上交易 TXID 驗證。\n\n"
+                + "只接受 TRC20 USDT；用其他網路（ERC20／BEP20）轉帳無法自動驗證。";
         new AlertDialog.Builder(activity)
-                .setTitle("測試結帳")
-                .setMessage(name + "：" + price + "（一次買斷）\n\n目前是測試模式，按「確認解鎖」會直接開啟功能，不會收費。")
-                .setPositiveButton("確認解鎖", new DialogInterface.OnClickListener() {
+                .setTitle("USDT 付款")
+                .setMessage(msg)
+                .setPositiveButton("我已付款", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
-                        Entitlements.setUnlocked(activity, youtube);
-                        Toast.makeText(activity, name + " 已解鎖（測試）", Toast.LENGTH_SHORT).show();
-                        if (onChanged != null) onChanged.run();
+                        askTxid(activity, youtube, onChanged);
+                    }
+                })
+                .setNeutralButton("複製地址", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        copyAddress(activity);
                     }
                 })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    private static void copyAddress(Activity activity) {
+        try {
+            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("USDT TRC20", UsdtVerifier.RECEIVE_ADDRESS));
+            Toast.makeText(activity, "已複製收款地址", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(activity, "無法複製", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void askTxid(final Activity activity, final boolean youtube, final Runnable onChanged) {
+        final EditText input = new EditText(activity);
+        input.setHint("64 位交易雜湊（TXID）");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        input.setSingleLine(true);
+        int pad = Math.round(16 * activity.getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+
+        new AlertDialog.Builder(activity)
+                .setTitle("輸入交易 TXID")
+                .setMessage("付款後在錢包或 Tronscan 複製交易雜湊（Transaction Hash），貼到這裡驗證。")
+                .setView(input)
+                .setPositiveButton("驗證", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        String txid = input.getText() == null ? "" : input.getText().toString().trim().toLowerCase();
+                        if (!txid.matches("[0-9a-f]{64}")) {
+                            Toast.makeText(activity, "TXID 格式錯誤（需 64 位英數）", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (Entitlements.isTxUsed(activity, txid)) {
+                            Toast.makeText(activity, "這筆交易已經使用過", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        verifyAsync(activity, txid, youtube, onChanged);
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private static void verifyAsync(final Activity activity, final String txid,
+                                    final boolean youtube, final Runnable onChanged) {
+        Toast.makeText(activity, "正在驗證交易…", Toast.LENGTH_SHORT).show();
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(new Runnable() {
+            @Override public void run() {
+                long need = youtube ? UsdtVerifier.PRICE_YOUTUBE_MICRO : UsdtVerifier.PRICE_WEB_MICRO;
+                final UsdtVerifier.Result r = UsdtVerifier.verify(txid, need);
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if (r.ok) {
+                            Entitlements.setUnlocked(activity, youtube);
+                            Entitlements.markTxUsed(activity, txid, youtube ? "youtube" : "web");
+                            String name = youtube ? "YouTube 廣告封鎖" : "網站廣告封鎖";
+                            new AlertDialog.Builder(activity)
+                                    .setTitle("驗證成功")
+                                    .setMessage(name + " 已解鎖。")
+                                    .setPositiveButton("好", null)
+                                    .show();
+                            if (onChanged != null) onChanged.run();
+                        } else {
+                            new AlertDialog.Builder(activity)
+                                    .setTitle("驗證失敗")
+                                    .setMessage(r.message)
+                                    .setPositiveButton("關閉", null)
+                                    .show();
+                        }
+                    }
+                });
+            }
+        }).start();
     }
 }

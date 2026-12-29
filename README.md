@@ -11,7 +11,21 @@
 |------|------|
 | **本機 DNS 過濾** | `VpnService` 只把 DNS 查詢導進 App，命中封鎖名單回 NXDOMAIN，其餘轉上游 DNS；免 Root、其他流量不經過 VPN。 |
 | **內建廣告瀏覽器** | WebView 瀏覽器：hosts 主機封鎖（約 8.5 萬網域）＋ EasyList 通用元素隱藏規則（約 1.3 萬條）＋ YouTube 網頁版處理（清除播放器廣告欄位、跳過廣告影片、隱藏反攔截提示）。 |
-| **方案** | 網站廣告封鎖：首次開啟試用 20 天，US$1.50 一次買斷；YouTube 廣告封鎖：US$2.50 一次買斷。目前為**本機測試模式**（`Paywall.TEST_MODE`），尚未接金流。 |
+| **方案** | 網站廣告封鎖：首次開啟試用 20 天，1.5 USDT 一次買斷；YouTube 廣告封鎖：2.5 USDT 一次買斷。以 USDT（TRC20）付款，輸入交易 TXID 由 Tronscan API 驗證。 |
+
+## 收費與試用（USDT）
+
+| 功能 | 價格 | 試用 |
+|------|------|------|
+| 網站廣告封鎖（一般網頁、請求封鎖＋CSS 隱藏） | 1.5 USDT 一次買斷 | 首次開啟起 20 天 |
+| YouTube 廣告封鎖（播放器廣告欄位清除、跳過廣告） | 2.5 USDT 一次買斷 | 無 |
+
+- 錢包（TRC20）：`TDuML2o2rBnf7HLiZiG83jLj8yWKUkLSsc`
+- 流程：解鎖視窗 → 選方案 → 顯示收款地址與金額 → 使用者轉 USDT（TRC20）→ 輸入 TXID → `UsdtVerifier` 透過 Tronscan API 驗證「已確認、成功、轉入此地址、金額足夠」→ 解鎖。
+- 同一 TXID 只能使用一次（`Entitlements.isTxUsed`）。
+- 狀態存在 `Entitlements`（SharedPreferences：`trial_start`、`web_unlocked`、`youtube_unlocked`、`tx_<txid>`）。
+- 主頁「方案與解鎖」長按可重設 20 天試用（測試用）；瀏覽器上方的方案列點一下可打開解鎖視窗。
+- 驗證靠公開 Tronscan API，沒有後端；API 限流時會提示稍後再試。開源 App 無法防止改 APK 繞過，這是已知限制。
 
 ## 截圖
 
@@ -49,7 +63,8 @@ python3 tools/build_assets.py
 | `src/com/dsh/adblock/AdRules.java` | 瀏覽器請求封鎖規則（依解鎖狀態分開） |
 | `src/com/dsh/adblock/AdHosts.java` | 載入 `assets/ad_hosts.txt` |
 | `src/com/dsh/adblock/Entitlements.java` | 20 天試用與解鎖狀態（SharedPreferences） |
-| `src/com/dsh/adblock/Paywall.java` | 解鎖方案 UI；上架／收費前接 Google Play Billing 或自訂付款 |
+| `src/com/dsh/adblock/Paywall.java` | 解鎖方案 UI、USDT 付款流程 |
+| `src/com/dsh/adblock/UsdtVerifier.java` | Tronscan API 驗證 TRC20 USDT 交易 |
 | `assets/youtube_adblock.js` | YouTube 網頁注入腳本 |
 | `assets/generic_adblock.js` | EasyList 通用元素隱藏 CSS |
 | `assets/ad_hosts.txt` | 廣告主機清單（StevenBlack/hosts） |
