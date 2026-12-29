@@ -263,6 +263,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         uLp.setMargins(0, dp(8), 0, 0);
         planCard.addView(unlockBtn, uLp);
+        if (BuildConfig.FULL_UNLOCKED) unlockBtn.setVisibility(View.GONE);
 
         Button browserBtn = makeButton("開啟內建瀏覽器（擋 YouTube 網頁廣告）", false);
         browserBtn.setOnClickListener(new View.OnClickListener() {
@@ -375,9 +376,13 @@ public class MainActivity extends Activity {
         dnsText.setText("上游 DNS：" + up);
 
         if (planText != null) {
-            planText.setText("網站廣告封鎖：" + Paywall.webStatus(this)
-                    + "\nYouTube 廣告封鎖：" + Paywall.youtubeStatus(this)
-                    + "\n（長按可重設試用期，測試用）");
+            if (BuildConfig.FULL_UNLOCKED) {
+                planText.setText("全解鎖版本：網站廣告封鎖與 YouTube 廣告封鎖已全部開啟。");
+            } else {
+                planText.setText("網站廣告封鎖：" + Paywall.webStatus(this)
+                        + "\nYouTube 廣告封鎖：" + Paywall.youtubeStatus(this)
+                        + "\n（長按可重設試用期，測試用）");
+            }
         }
 
         List<String> now = AdBlockService.getRecent();

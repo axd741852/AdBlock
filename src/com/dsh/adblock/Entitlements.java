@@ -38,7 +38,7 @@ public class Entitlements {
     }
 
     public static boolean isTrialActive(Context ctx) {
-        return System.currentTimeMillis() < trialEnd(ctx);
+        return BuildConfig.FULL_UNLOCKED || System.currentTimeMillis() < trialEnd(ctx);
     }
 
     /** 剩餘天數（無條件進位），已結束回 0。 */
@@ -49,11 +49,11 @@ public class Entitlements {
     }
 
     public static boolean isYoutubeUnlocked(Context ctx) {
-        return p(ctx).getBoolean(K_YOUTUBE, false);
+        return BuildConfig.FULL_UNLOCKED || p(ctx).getBoolean(K_YOUTUBE, false);
     }
 
     public static boolean isWebUnlocked(Context ctx) {
-        return p(ctx).getBoolean(K_WEB, false);
+        return BuildConfig.FULL_UNLOCKED || p(ctx).getBoolean(K_WEB, false);
     }
 
     /** 網站廣告封鎖目前是否可用（試用中或已解鎖）。 */

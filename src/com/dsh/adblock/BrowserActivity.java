@@ -30,6 +30,13 @@ public class BrowserActivity extends Activity {
 
     private static final String MOBILE_URL = "https://m.youtube.com/";
     private static final String DESKTOP_URL = "https://www.youtube.com/";
+    private static final String ZOOM_JS =
+            "(function(){if(window.__dshZoomFix)return;window.__dshZoomFix=true;"
+            + "function fix(){try{var m=document.querySelector('meta[name=\"viewport\"]');"
+            + "if(m){var c=m.getAttribute('content')||'';"
+            + "if(c.indexOf('user-scalable=yes')<0){m.setAttribute('content','width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes');}}}catch(e){}}"
+            + "fix();var n=0;var t=setInterval(function(){fix();if(++n>30)clearInterval(t);},300);})();";
+
     private static final String DESKTOP_UA =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
@@ -153,6 +160,7 @@ public class BrowserActivity extends Activity {
         planView.setPadding(dp(12), dp(6), dp(12), dp(6));
         planView.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                if (BuildConfig.FULL_UNLOCKED) return;
                 Paywall.show(BrowserActivity.this, new Runnable() {
                     @Override public void run() {
                         refreshPlan();
@@ -199,6 +207,9 @@ public class BrowserActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -250,6 +261,7 @@ public class BrowserActivity extends Activity {
 
     private void runScript(WebView view) {
         StringBuilder sb = new StringBuilder();
+        sb.append(ZOOM_JS);
         if (Entitlements.isWebActive(this)) sb.append(genericJs);
         if (Entitlements.isYoutubeUnlocked(this)) sb.append("\n").append(youtubeJs);
         if (sb.length() == 0) return;
@@ -261,6 +273,11 @@ public class BrowserActivity extends Activity {
 
     private void refreshPlan() {
         if (planView == null) return;
+        if (BuildConfig.FULL_UNLOCKED) {
+            planView.setText("全解鎖版本：網站封鎖與 YouTube 已全部開啟");
+            planView.setTextColor(0xFF2F855A);
+            return;
+        }
         String web = Entitlements.isWebUnlocked(this) ? "網站封鎖：已解鎖"
                 : (Entitlements.isTrialActive(this)
                 ? "網站封鎖：試用剩 " + Entitlements.trialDaysLeft(this) + " 天"

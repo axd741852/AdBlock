@@ -49,6 +49,15 @@ KEY_PASS="${KEY_PASS:-$KS_PASS}"
 VCODE="${1:-1}"
 VNAME="${2:-1.0}"
 
+# FULL=1 產出「全解鎖版」（不顯示解鎖入口，所有功能視為已解鎖）
+FULL="${FULL:-0}"
+OUT="release/廣告封鎖.apk"
+if [ "$FULL" = "1" ]; then
+  sed -i 's/FULL_UNLOCKED = false/FULL_UNLOCKED = true/' src/com/dsh/adblock/BuildConfig.java
+  OUT="release/廣告封鎖-全解鎖.apk"
+  trap 'sed -i "s/FULL_UNLOCKED = true/FULL_UNLOCKED = false/" src/com/dsh/adblock/BuildConfig.java' EXIT
+fi
+
 rm -rf build && mkdir -p build/gen build/classes build/dex
 $AAPT2 compile --dir res -o build/res.zip
 $AAPT2 link -o build/base.apk -I "$AJ" --manifest AndroidManifest.xml build/res.zip -A assets \
@@ -65,6 +74,6 @@ mkdir -p release
 $APKSIGNER sign --ks "$KS" --ks-key-alias "$KS_ALIAS" \
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-  --out "release/廣告封鎖.apk" build/aligned.apk
-$APKSIGNER verify "release/廣告封鎖.apk" | head -3
-ls -lh "release/廣告封鎖.apk"
+  --out "$OUT" build/aligned.apk
+$APKSIGNER verify "$OUT" | head -3
+ls -lh "$OUT"
