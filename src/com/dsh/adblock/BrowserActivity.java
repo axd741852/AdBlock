@@ -1,6 +1,7 @@
 package com.dsh.adblock;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -14,6 +15,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -47,6 +49,12 @@ public class BrowserActivity extends Activity {
     private String genericJs = "";
     private String youtubeJs = "";
     private boolean desktop = false;
+
+    private FrameLayout fullscreenContainer;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private int savedSystemUi = 0;
+    private boolean fullscreen = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -177,7 +185,19 @@ public class BrowserActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         root.addView(web);
 
-        setContentView(root);
+        FrameLayout wrapper = new FrameLayout(this);
+        wrapper.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wrapper.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer.setBackgroundColor(Color.BLACK);
+        fullscreenContainer.setVisibility(View.GONE);
+        wrapper.addView(fullscreenContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        setContentView(wrapper);
     }
 
     private TextView barButton(String text) {
@@ -248,6 +268,34 @@ public class BrowserActivity extends Activity {
             @Override
             public void onReceivedTitle(WebView view, String title) {
             }
+
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreenContainer == null) {
+                    try { callback.onCustomViewHidden(); } catch (Throwable ignored) {}
+                    return;
+                }
+                if (customView != null) {
+                    try { callback.onCustomViewHidden(); } catch (Throwable ignored) {}
+                    return;
+                }
+                customView = view;
+                customViewCallback = callback;
+                try {
+                    savedSystemUi = getWindow().getDecorView().getSystemUiVisibility();
+                } catch (Throwable ignored) {
+                }
+                fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                fullscreenContainer.setVisibility(View.VISIBLE);
+                enterFullscreenUi();
+                fullscreen = true;
+            }
+
+            @Override
+            public void onHideCustomView() {
+                exitFullscreen();
+            }
         });
 
         web.setDownloadListener(new android.webkit.DownloadListener() {
@@ -297,8 +345,56 @@ public class BrowserActivity extends Activity {
         }
     }
 
+    private void enterFullscreenUi() {
+        try {
+            int flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+        } catch (Throwable ignored) {
+        }
+        try {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void exitFullscreen() {
+        if (customView == null) return;
+        try {
+            fullscreenContainer.removeView(customView);
+        } catch (Throwable ignored) {
+        }
+        customView = null;
+        try {
+            fullscreenContainer.setVisibility(View.GONE);
+        } catch (Throwable ignored) {
+        }
+        try {
+            getWindow().getDecorView().setSystemUiVisibility(savedSystemUi);
+        } catch (Throwable ignored) {
+        }
+        try {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        } catch (Throwable ignored) {
+        }
+        WebChromeClient.CustomViewCallback cb = customViewCallback;
+        customViewCallback = null;
+        if (cb != null) {
+            try { cb.onCustomViewHidden(); } catch (Throwable ignored) {}
+        }
+        fullscreen = false;
+    }
+
     @Override
     public void onBackPressed() {
+        if (fullscreen) {
+            exitFullscreen();
+            return;
+        }
         if (web != null && web.canGoBack()) {
             web.goBack();
         } else {
@@ -308,6 +404,10 @@ public class BrowserActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try {
+            if (fullscreen) exitFullscreen();
+        } catch (Throwable ignored) {
+        }
         try {
             if (web != null) {
                 web.loadUrl("about:blank");
